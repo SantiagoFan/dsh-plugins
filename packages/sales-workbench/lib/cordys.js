@@ -148,7 +148,8 @@ export async function crmRequest(options = {}) {
     parsed = null
   }
   if (response.status === 401) {
-    const error = new Error('CRM 鉴权失败（HTTP 401）：检查 Access Key / Secret Key')
+    // Cordys 的 401 是空 body：Key 缺失 / 停用 / 删除 / Access 与 Secret 不配对都会这样。
+    const error = new Error('CRM 鉴权失败（401）：服务器可达，但 Key 被拒绝。常见原因：Key 已停用或删除、Access Key 与 Secret Key 不成对（只更换了其中一个）、或复制时带了空格。请到 CRM 个人中心 → API Keys 确认 Key 处于启用状态，并成对重新粘贴。')
     error.code = 'unauthorized'
     throw error
   }

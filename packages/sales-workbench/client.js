@@ -1409,6 +1409,9 @@ window.__ModuleLoader__.load({
               h(Field, { label: 'Access Key' }, h('input', { style: input, type: 'password', value: form.accessKey, placeholder: saved.accessKey ? `留空保持不变（当前 ${saved.accessKey}）` : '个人中心 → API Keys 生成', onChange: (event) => set({ accessKey: event.target.value }) })),
               h(Field, { label: 'Secret Key' }, h('input', { style: input, type: 'password', value: form.secretKey, placeholder: saved.secretKey ? `留空保持不变（当前 ${saved.secretKey}）` : '与 Access Key 成对出现', onChange: (event) => set({ secretKey: event.target.value }) })),
             ),
+            Boolean(form.accessKey) !== Boolean(form.secretKey)
+              ? h('div', { style: { ...hint, color: DANGER } }, 'Access Key 与 Secret Key 必须成对填写：只填一项会沿用旧的另一项，保存后很可能出现 401。')
+              : null,
             h(Field, { label: '组织 ID（可选，多组织时才需要）' }, h('input', { style: input, value: form.organizationId, placeholder: '留空使用默认组织', onChange: (event) => set({ organizationId: event.target.value }) })),
             h(
               'label',
@@ -1422,7 +1425,7 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { ...row, marginTop: 2 } },
-              h('button', { type: 'button', style: withDisabled(primaryButton, saving), disabled: saving, onClick: () => onSaveConnection(form) }, saving ? '保存中…' : '保存并测试连接'),
+              h('button', { type: 'button', style: withDisabled(primaryButton, saving || Boolean(form.accessKey) !== Boolean(form.secretKey)), disabled: saving || Boolean(form.accessKey) !== Boolean(form.secretKey), onClick: () => onSaveConnection(form) }, saving ? '保存中…' : '保存并测试连接'),
               h('button', { type: 'button', style: withDisabled(smallButton, probing || !configured), disabled: probing || !configured, onClick: () => onTest() }, probing ? '测试中…' : '测试连接'),
               h('button', { type: 'button', style: smallButton, onClick: () => onRefresh() }, '重新读取状态'),
             ),
