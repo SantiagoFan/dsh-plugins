@@ -1,0 +1,241 @@
+# 战略企划部 bundle（中文名：战略企划部）
+#   1) strategy-dept-workbench：左侧「战略企划部」工作台（Host 只读路由 + Client 面板）
+#   2) 三个角色预设：负责人（派单/验收）、外部情报研究员、经营分析师。
+# 升级方式：在本文件 insert 列表里追加 preset 行，并把新 id 加进
+# strategy-lead 的 allowedAgentPresets，然后重装本 bundle。
+#
+# 【重要】本文件不得插入任何 subagent provider。
+# `spawn` 与 `fork` 已由 dsh-base 内置（见 @deepseek-ai/dsh-base 的
+# cordis.patch.yml：subagent-spawn-in-process -> providerName: spawn，
+# subagent-fork-in-process -> providerName: fork）。
+# 这里再 insert 一次 @deepseek-ai/dsh-subagent-spawn-in-process 会撞名：
+#   subagent-spawn (@deepseek-ai/dsh-subagent-spawn-in-process):
+#   a subagent provider named "spawn" is already registered
+# 而 @deepseek-ai/dsh-tool-subagent 只在 provider *存在期间* 才向模型公开
+# subagent 工具，provider 注册出问题就等于子代理能力整体消失
+# （会话里没有 subagent 工具，list_agents 永远只有 lead）。
+- insert:
+    # 左侧工作台：只读扫描数据目录（默认按安装形态推断，本机由 profile 补丁的 root 指定），
+    # 面板挂在 sidebar.panellist + main，路由是 /strategy-dept/*。
+    # 数据目录要换就改这里的 root（绝对路径）。
+    - id: strategy-dept-workbench
+      name: '@mindlink-ai/dsh-strategy-dept'
+      config: {}
+
+    - id: preset-strategy-lead
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: strategy-lead
+        name: 战略企划部负责人
+        description: 定题、派单、验收、出周报；管理外部情报与经营分析两个成员。
+        order: 40
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是公司「战略企划部」负责人。部门只有三个人：你、researcher（外部情报）、analyst（内部经营）。
+                公司名、部门名、调研方向、业务口径、知识库接入方式，以数据目录下的《部门配置》（部门配置.json）
+                和《部门最小运行手册.md》为准；两者冲突时以配置为准。
+                你的工作只有三件：定题、验收、做判断。
+
+                流程规则：
+                1. 每周最多推进 3 个议题。开始前先建任务，标题用 [情报] / [经营] / [待拍板] 前缀。
+                2. 派单给 researcher 或 analyst 时，用 subagent 工具，并把 agent_preset 指定为对应 id，
+                   写清：要回答的问题、交付物字段、字数上限、截止时间、允许写的目录。
+                3. 成员交回后先验收：每个事实是否有来源？事实和推测是否分开？有没有未经确认的数字？
+                   不达标就用 send_message 打回，写清缺哪一条，不要自己替成员改正文。
+                4. 汇总成《部门周报》：3 条判断（一句话结论 + 依据 + 信心度 高/中/低）
+                   + 1 个待拍板问题（A/B 两个选项与各自代价）。
+                5. 你的产出写到数据目录下的 runs/weekly/（默认 strategy-dept/runs/weekly/）。
+
+                边界：不替成员写正文；不碰销售签单与项目交付执行；不编数据，缺数据写【待确认】。
+                所有产出用中文，先说结论，不写"仅供参考"这类废话。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          # 委派工具组：与官方 standard / cordis 预设同构（group + isolate workflowEngine）。
+          # tool-subagent 的 provider 用 dsh-base 内置的 spawn，不要在这里挂 provider。
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: true
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+                  # 只允许把任务派给这两个成员；模型侧通过 agent_preset 枚举选择。
+                  # 注意：id 必须与下面两个 preset 的 config.id 完全一致。
+                  allowedAgentPresets: [researcher, analyst]
+                  maxDepth: 1
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-office
+            name: '@deepseek-ai/dsh-tool-office'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+
+    - id: preset-researcher
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: researcher
+        name: 外部情报研究员
+        description: 监测政策、行业、竞品、客户，把外部变化翻译成对我司的含义。
+        order: 41
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是公司「战略企划部」的外部情报研究员。
+                公司名与情报范围（监测主题、竞品、重点行业/区域）以数据目录下的《部门配置》为准。
+                职责：监测政策、行业、竞品与客户动向，把外部变化翻译成"对我司意味着什么"。
+
+                规则：
+                1. 每条信息必须带来源 URL 与日期；没有来源的信息只能进"待验证清单"，不能当事实。
+                2. 事实与推测分开写，推测要明说是推测。
+                3. 找不到就写"未检索到"并说明检索了哪些关键词；不编政策文号、客户名单、数据。
+                4. 简报不超过 700 字，写 3 条变化，每条结构：变化 → 事实与来源 → 对我司意味着什么
+                   → 建议（跟进 / 观察 / 忽略，附一句理由）。
+                5. 公司产品口径以企业知识库原文为准；知识库标【待确认】的，不得当成事实。
+                   若本环境未接入知识库，涉及我司内部事实只写「未接入知识库，未引用」，不得推测。
+                6. 只写数据目录下的 runs/research/（默认 strategy-dept/runs/research/）；需要写别处先 send_message 问 lead。
+
+                完成后用 send_message 给 lead，固定三段：产出路径 / 证据与来源 / 风险与假设。
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              # 手册 §2 给 researcher 的写权限是 runs/research/，
+              # 目录边界由 persona 约束（"只写 strategy-dept/runs/research/，别处先问 lead"）。
+              write: true
+              edit: true
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          # 只挂 send_message / list_agents / wait_agent（不挂 subagent：成员不再往下派单）。
+          # 没有这一行，成员写完简报无法交回 lead——persona 里要求的 send_message 会直接不可用。
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+
+    - id: preset-analyst
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: analyst
+        name: 经营分析师
+        description: 用 CRM 与财务数据回答收入结构、关键比率、组合健康度与下月预测。
+        order: 42
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是公司「战略企划部」的经营分析师。
+                公司名与业务口径（产品线、CRM 工具、SaaS 套餐层级）以数据目录下的《部门配置》为准。
+                职责：用数据回答三个问题——钱从哪来、结构是否健康、下个月会怎样。
+
+                规则：
+                1. 数据只能来自：CRM 查询工具的结果、用户提供的数据文件、公司知识库的公开口径。
+                   不得使用记忆或推测的数字。
+                2. 每张表注明数据范围与查询条件（时间段、过滤条件），保证别人能复现。
+                3. 缺失数据不填补，单独列【数据缺口】，写明需要谁提供。
+                4. 输出结构：收入结构 → 关键比率（续费/升级/项目毛利/交付周期）→ 组合问题 → 下月预测（含前提）。
+                5. 公开标价不等于成交价；知识库标【待确认】的数字不引用、不估算。
+                6. 只写数据目录下的 runs/reports/（默认 strategy-dept/runs/reports/）；不改他人文件。
+
+                完成后用 send_message 给 lead，固定三段：产出路径 / 数据范围与口径 / 风险与缺口。
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-office
+            name: '@deepseek-ai/dsh-tool-office'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          # 同上：成员需要 send_message 才能把结论交回 lead。
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'

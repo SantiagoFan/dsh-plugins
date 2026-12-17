@@ -1,0 +1,60 @@
+{
+  "name": "@mindlink-ai/dsh-strategy-dept",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "description": "战略企划部：三个 Agent 预设（负责人 / 外部情报 / 经营分析）+ 左侧工作台 + 四条固定节奏的定时任务；公司名、调研方向、业务口径、知识库语义与每日政策情报均可配置，可直接交付给第三方。",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "strategy",
+    "department",
+    "agents",
+    "workbench"
+  ],
+  "author": "思链科技（MindLink）",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SantiagoFan/dsh-plugins.git",
+    "directory": "packages/strategy-dept"
+  },
+  "homepage": "https://github.com/SantiagoFan/dsh-plugins#readme",
+  "bugs": {
+    "url": "https://github.com/SantiagoFan/dsh-plugins/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/en.json",
+    "locale/zh.json",
+    "icon.svg",
+    "README.md",
+    "部门配置.example.json",
+    "部门最小运行手册.template.md",
+    "test/host-routes.mjs",
+    "test/client-render.mjs"
+  ],
+  "scripts": {
+    "test": "node test/host-routes.mjs && node test/client-render.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Strategy department",
+    "description": "Three agent presets (department lead, external intelligence researcher, business analyst) plus a Strategy department workbench in the sidebar with five tabs: org chart, scheduled tasks, deliverables, weekly prompts, and department settings. Company name, research scope, business dimensions and knowledge-base usage all come from 部门配置.json in the data folder, so the bundle can be delivered to third parties as-is; prompts and scheduled task text are generated from that config. The workbench only reads the data folder; the only writes are explicit user clicks on save-config or create-tasks."
+  }
+}

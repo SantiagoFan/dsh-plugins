@@ -1,0 +1,54 @@
+{
+  "_readme": "第三方交付用模板。复制到数据目录并改名为 部门配置.json，或在工作台「部门设置」页签点「写入空白模板」。只改 tenant / research / business 三块；knowledge 只配语义（是否接入、工具名、允许引用的分类），知识库路径请在「企业知识库」面板里配，不要写在这里。",
+  "schema": "strategy-dept/1",
+  "tenant": {
+    "company": "你的公司全称",
+    "shortName": "你的公司",
+    "department": "战略企划部",
+    "tagline": "公司的「外部感知 + 内部对齐」中枢：有判断权，没有业务执行权。",
+    "members": {
+      "lead": "部门负责人",
+      "researcher": "外部情报研究员",
+      "analyst": "经营分析师"
+    }
+  },
+  "research": {
+    "topics": ["填入要监测的政策 / 行业 / 技术主题，每行一条"],
+    "competitors": ["填入竞品公司名"],
+    "industries": ["填入重点行业"],
+    "regions": [],
+    "extraKeywords": [],
+    "wordLimit": 700,
+    "opportunityQuestion": "本周有没有值得进的行业机会？"
+  },
+  "business": {
+    "products": ["填入你的产品线，每行一条"],
+    "crmTools": [],
+    "saasTiers": [],
+    "crmWindowDays": 90
+  },
+  "knowledge": {
+    "enabled": true,
+    "label": "企业知识库",
+    "hint": "公司事实以知识库原文为准。",
+    "tools": {
+      "search": "kb_search",
+      "read": "kb_read",
+      "list": "kb_list",
+      "status": "kb_status"
+    },
+    "categories": []
+  },
+  "policy": {
+    "enabled": true,
+    "time": "09:00",
+    "regions": ["填入重点省 / 市"],
+    "topics": ["政策公告", "补贴与奖励", "资质认定", "项目申报"],
+    "maxItems": 5,
+    "wordLimit": 600
+  },
+  "policies": {
+    "pending": "【待确认】",
+    "dataGap": "【数据缺口】"
+  }
+}
