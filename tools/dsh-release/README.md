@@ -1,6 +1,6 @@
 # dsh-release
 
-monorepo 里 5 个 DSH 插件的命名规范与发布工具。解决的问题：包名散落在多个文件里（`package.json`、`cordis.patch.yml`、`client.js` 的模块 id、测试断言、README），手工改名必漏；版本、git tag、npm 上的版本三者长期漂移。
+monorepo 里 7 个 DSH 插件的命名规范与发布工具。解决的问题：包名散落在多个文件里（`package.json`、`cordis.patch.yml`、`client.js` 的模块 id、测试断言、README），手工改名必漏；版本、git tag、npm 上的版本三者长期漂移。
 
 零依赖，Node ≥ 20。
 
@@ -9,7 +9,7 @@ monorepo 里 5 个 DSH 插件的命名规范与发布工具。解决的问题：
 在 monorepo 根目录执行：
 
 ```powershell
-npm run list                                   # 5 个包一览
+npm run list                                   # 7 个包一览
 npm run check                                  # 只读体检（会查 npm registry 与 GitHub）
 npm run fix                                    # 预演要改什么
 npm run fix -- --write                         # 真正写入
@@ -56,7 +56,7 @@ node tools/dsh-release/bin/dsh-release.mjs release --plugin wechat-bot --bump mi
 
 - `NAME_SLUG_MISMATCH` — 包名必须等于配置里的 `@scope/dsh-<slug>`
 - `NAME_PENDING_RENAME` / `OLD_NAME_LEFTOVER` — 代码里仍写着旧包名（模块 id、测试断言都算）；已带 `@scope/` 或 GitHub 仓库地址里的同名片段不会被误判
-- `PATCH_MISSING` / `PATCH_NAME_MISMATCH` — `cordis.patch.yml` 的 `name:` 必须与 `package.json` 一致
+- `PATCH_MISSING` / `PATCH_NAME_MISMATCH` — `cordis.patch.yml` 的 `name:` 必须与 `package.json` 一致；只校验本 scope 的 name 行（预设行里引用的 `@deepseek-ai/*`、`cordis:group` 和中文显示名不算），找不到本 scope 的 name 时给 `PATCH_NO_OWN_NAME` 提醒
 - `TARGET_NAME_TAKEN` — 改名的目标包名已被别人占用
 
 **npm 发布要求**

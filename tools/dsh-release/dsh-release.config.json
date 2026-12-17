@@ -17,13 +17,13 @@
       "dir": "company-knowledge",
       "slug": "company-knowledge",
       "publish": true,
-      "note": "2026-11-25 决定发布 npm"
+      "note": "2026-11-25 决定发布 npm；npm 已有 v2.0.0"
     },
     {
       "dir": "sales-workbench",
       "slug": "sales-workbench",
       "publish": true,
-      "note": "原 data-collector-plugin（旧包名 dsh-sales-workbench 已弃用）"
+      "note": "原 data-collector-plugin（旧包名 dsh-sales-workbench 已弃用）；npm 已有 v4.0.1"
     },
     {
       "dir": "newmedia-workbench",
@@ -35,13 +35,26 @@
       "dir": "todo-workbench",
       "slug": "todo-workbench",
       "publish": true,
-      "note": "2026-11-25 决定发布 npm"
+      "note": "2026-11-25 决定发布 npm；npm 已有 v2.0.0"
     },
     {
       "dir": "wechat-bot",
       "slug": "wechat-bot",
       "publish": true,
-      "note": "npm 上已有 1.0.4；迁入 monorepo 后需重新登记 Trusted Publisher"
+      "note": "npm 已有 v2.0.0（迁入 monorepo 后已登记 Trusted Publisher）"
+    },
+    {
+      "dir": "strategy-dept",
+      "slug": "strategy-dept",
+      "publish": false,
+      "renamedFrom": "@local/dsh-strategy-dept",
+      "note": "2026-12-08 从 Documents/strategy-dept/presets 迁入，原包名 @local/dsh-strategy-dept；私有包，暂不发布 npm（只打 tag / 提交）"
+    },
+    {
+      "dir": "model-price-board",
+      "slug": "model-price-board",
+      "publish": true,
+      "note": "2026-12-17 新增，随 MindLink v2.0 页面改版首次发布 npm"
     }
   ]
 }

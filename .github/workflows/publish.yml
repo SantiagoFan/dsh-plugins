@@ -87,7 +87,38 @@ jobs:
         working-directory: ${{ steps.ws.outputs.dir }}
         run: npm pack --dry-run
 
+      # 私有包（private: true，例如 newmedia-workbench / strategy-dept）只打 tag、不发 npm。
+      # 这样给私有包打 tag 不会让 workflow 变红，发布策略仍由 tools/dsh-release 的 publish 字段决定。
+      - name: Check package visibility
+        id: visibility
+        working-directory: ${{ steps.ws.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if node -p "require('./package.json').private === true" | grep -q true; then
+            echo "private=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::${NAME} is private; this tag only records the release in git."
+          else
+            echo "private=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 幂等：如果这个版本已经由本机 npm publish 或上一次重试发布过，就直接跳过，
+      # 避免 tag 触发 workflow 时因版本已存在而变红。
+      - name: Check if version already published
+        id: published
+        working-directory: ${{ steps.ws.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if npm view "${NAME}@${VERSION}" version 2>/dev/null | grep -q "${VERSION}"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::${NAME}@${VERSION} is already on npm; skipping publish."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish to npm
+        if: steps.visibility.outputs.private != 'true' && steps.published.outputs.exists != 'true'
         shell: bash
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

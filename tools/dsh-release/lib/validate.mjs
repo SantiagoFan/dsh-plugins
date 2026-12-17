@@ -164,12 +164,22 @@ function checkPatch(model, findings) {
     findings.push(finding('error', 'PATCH_NO_NAME', `${relPatch} 里没有 name: 行`, { file: relPatch }))
     return
   }
-  if (patchNames.length > 1) {
-    findings.push(finding('warn', 'PATCH_MULTI_NAME', `${relPatch} 里有 ${patchNames.length} 个 name，改名脚本会全部替换，请确认都是本插件`, {
+  // 只认本 scope 的 name 行：bundle 里还会引用官方模块（@deepseek-ai/...）、
+  // cordis:group 和预设显示名（中文），它们不是本包名，不能一起校验。
+  const scopePrefix = `${model.config.scope}/`
+  const ownNames = patchNames.filter((entry) => entry.name.startsWith(scopePrefix))
+  if (ownNames.length === 0) {
+    findings.push(finding('warn', 'PATCH_NO_OWN_NAME', `${relPatch} 里没有 ${scopePrefix}… 的 name 行，确认本包确实挂在 bundle 里`, {
+      file: relPatch,
+    }))
+    return
+  }
+  if (ownNames.length > 1) {
+    findings.push(finding('warn', 'PATCH_MULTI_NAME', `${relPatch} 里有 ${ownNames.length} 个本 scope 的 name，改名脚本会全部替换，请确认都是本插件`, {
       file: relPatch,
     }))
   }
-  for (const entry of patchNames) {
+  for (const entry of ownNames) {
     if (entry.name !== model.pkg?.name) {
       findings.push(finding('error', 'PATCH_NAME_MISMATCH', `${relPatch}:${entry.line} 写的是 ${entry.name}，与 package.json 的 ${model.pkg?.name} 不一致`, {
         file: `${relPatch}:${entry.line}`,
