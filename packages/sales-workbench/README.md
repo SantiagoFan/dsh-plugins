@@ -192,17 +192,13 @@ CRM 客户端与配置已内置到本插件，**不再需要启用独立的「Co
 
 ## 视觉与配色
 
-面板只用 DSH 主题 token（`--dsw-alias-*`），暗色主题自动适配；彩色底纹由主题色 `color-mix` 派生，不写死色值：
+面板视觉按《思链科技 MindLink v2.0 设计系统》实现（浅色主题），token 全部收在 `.sw-root` 作用域内：
 
-| 语义 | 用色 | 出现位置 |
-| --- | --- | --- |
-| 品牌蓝 | `--dsw-alias-brand-primary` | 主按钮、当前页签、电话、选中列表项、进度条 |
-| 绿 | `--dsw-alias-state-success-primary` | 已同步、成功提示、渠道启用 |
-| 琥珀 | `--dsw-alias-state-warn-primary` | 未同步、无手机号、待处理 |
-| 红 | `--dsw-alias-state-error-primary` | 写入失败、删除、只读/危险操作 |
-| 灰 | `--dsw-alias-state-idle-primary` | 中性状态、未接入、禁用 |
-
-标题前有品牌渐变竖条，页签选中项带同色底纹，状态页签按语义分色，统计卡左侧色条区分指标，侧边栏图标为渐变圆角块。
+- **品牌色** `#3662EC` 只用于交互元素：主按钮、当前页签、焦点环、选中态、链接与进度条。语义色只表达状态：绿 `#2DAC0C`（已同步、成功、启用）、橙 `#FF8F1F`（未同步、无手机号、待处理）、红 `#FF4245`（写入失败、删除、只读/危险操作）、灰（中性、未接入、禁用）。
+- **三层背景**：页面 `#F7F9FD` → 卡片 `#FFFFFF` → 品牌浅底 `#EAEFFD` / `#F5F8FF`。卡片 12px 圆角 + 微蓝阴影，不使用装饰性左侧色条。
+- **字体**：中文 Noto Sans SC / PingFang SC / Microsoft YaHei，英文与数字 Inter / Segoe UI（数字 `tabular-nums`）；桌面最小字号 12px。
+- **控件**：按钮四态、focus-visible 焦点环；`<select>` 全部为自绘下拉（键盘/点击外部/品牌对勾）；删除、清空与未保存切换确认统一为 MindLink 确认弹窗（backdrop blur、360px、ESC/遮罩关闭、焦点归还）。
+- **动效**：120 / 200 / 320ms，默认 200ms ease-out；KPI 数字 count-up、列表 stagger、页签滑块；遵循 `prefers-reduced-motion`。
 
 ## 开发与测试
 

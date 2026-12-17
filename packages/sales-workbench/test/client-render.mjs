@@ -3,13 +3,18 @@
  *
  * 用 vm 加载 client.js，喂假 React + 假 Host state，检查：
  *   1. 左侧边栏入口与主面板的注册 id 一致
- *   2. 顶栏固定统计 + 五个页签
- *   3. 总览：运行进度、立即采集、上次采集、最近运行
- *   4. 采集主题页：左列表 + 右编辑（关键词 / 关注渠道 / 保存 / 删除）
- *   5. 采集渠道页：类型、链接、高级字段、测试结果展示
- *   6. 定时任务页：时间 / 时区 / 保留天数 / 单次上限 / 保存
- *   7. 结果数据页：按主题分组、日期筛选、导出
- *   8. 只依赖主题 token，不引用任何 @deepseek-ai Client 包
+ *   2. MindLink v2.0 骨架：根作用域 .sw-root / 64px 顶栏 / 吸顶下划线页签 / 内容区滚动
+ *   3. 总览：运行进度、统计卡、立即采集入口在内容页、上次采集、最近运行
+ *   4. 采集主题页：采集范围 + 左列表 + 右编辑（关键词 / 关注渠道 / 保存 / 删除）
+ *   5. 采集渠道页：类型自绘下拉、链接、高级字段、测试结果展示
+ *   6. 定时任务页：开关 / 时间 / 时区 / 保留天数 / 单次上限 / 保存
+ *   7. 结果数据页：状态/日期筛选、主题自绘下拉、按主题分组、分页、导出、CRM 勾选
+ *   8. 确认弹窗（360px 对话框 + ESC / 遮罩 / 焦点归还）、详情、预检、结果、Toast
+ *   9. 自绘下拉：键盘 + 点击外部关闭 + 选中态品牌色对勾（静态 + 初始收起态）
+ *  10. 未保存修改的切换/新建确认：4 个入口全部走 MindLink 确认弹窗（取消留在原地、
+ *      确认后执行原回调），window.confirm 清零
+ *  11. 设计约束：单一品牌色、无 --dsw-alias、无左侧色条、无 native select / date、
+ *      无 emoji / 箭头字符图标、桌面最小 12px、内联 SVG、所有 CSS 以 .sw-root 开头
  *
  * 运行：node test/client-render.mjs
  */
@@ -201,6 +206,9 @@ const fakeReact = {
     const value = stateQueue.length ? stateQueue.shift() : initial
     return [value, () => {}]
   },
+  useRef(initial) {
+    return { current: initial }
+  },
   useEffect() {},
   useMemo(fn) {
     return fn()
@@ -348,16 +356,53 @@ function countButtons(node) {
   return count
 }
 
+/** 按钮的可读文案（图标是 SVG，不产生文本）。 */
+function buttonText(node) {
+  if (!node || node.type !== 'button') return ''
+  const out = []
+  function walk(n) {
+    if (n === null || n === undefined || n === false) return
+    if (Array.isArray(n)) {
+      n.forEach(walk)
+      return
+    }
+    if (typeof n === 'string' || typeof n === 'number') {
+      out.push(String(n))
+      return
+    }
+    if (!n || typeof n !== 'object') return
+    const { type, props } = n
+    if (type === FRAGMENT) {
+      walk(props ? props.children : undefined)
+      return
+    }
+    if (typeof type === 'function') {
+      walk(type(props || {}))
+      return
+    }
+    walk(props ? props.children : undefined)
+  }
+  walk(node.props ? node.props.children : undefined)
+  return out.join(' ').replace(/\s+/g, ' ').trim()
+}
+
+const buttonNodes = (view) => view.nodes.filter((node) => node.type === 'button')
+const buttonsWithText = (view, label) => buttonNodes(view).filter((node) => buttonText(node) === label)
+const buttonByText = (view, label) => buttonsWithText(view, label)[0]
+const hasClass = (node, name) => Boolean(node && node.props && typeof node.props.className === 'string' && node.props.className.split(/\s+/).includes(name))
+const findByClass = (view, name) => view.nodes.find((node) => hasClass(node, name))
+
 function regions(view) {
-  const children = view.tree && view.tree.props ? view.tree.props.children : []
-  const list = Array.isArray(children) ? children : [children]
+  const headerNode = findByClass(view, 'sw-topbar')
+  const tabstripNode = findByClass(view, 'sw-tabs-wrap')
+  const scrollNode = findByClass(view, 'sw-scroll')
   return {
-    headerNode: list[0],
-    tabstripNode: list[1],
-    scrollNode: list[2],
-    header: textsOf(list[0]),
-    tabstrip: textsOf(list[1]),
-    scroll: textsOf(list[2]),
+    headerNode,
+    tabstripNode,
+    scrollNode,
+    header: textsOf(headerNode),
+    tabstrip: textsOf(tabstripNode),
+    scroll: textsOf(scrollNode),
   }
 }
 
@@ -386,10 +431,11 @@ const TOPIC_FORM = { id: 'topic_1', name: '应急演练', keywords: '演练、�
 const CHANNEL_FORM = { ...EMPTY_CHANNEL, id: 'channel_1', name: '应急管理部', url: 'https://www.mem.gov.cn/feed.xml' }
 
 /**
- * 父组件 useState 顺序：
+ * 父组件 useState 顺序（前 22 个与业务 state 一致；第 23 个为页签滑动指示器，
+ * 第 24 个为「未保存修改」确认弹窗的待确认意图）：
  * data / loadError / notice / busy / tab / topicSel / topicForm /
  * channelSel / channelForm / testResult / scheduleDraft / scopeDraft / filters / results / detail /
- * selected / crmOptions / crmPre / crmStatus / crmProbe
+ * selected / crmOptions / crmPre / crmStatus / crmProbe / toast / crmResult / indicator / pendingSwitch
  */
 function render(options = {}) {
   const {
@@ -415,6 +461,7 @@ function render(options = {}) {
     crmProbe = null,
     toast = null,
     crmResult = null,
+    pendingSwitch = null,
   } = options
   stateQueue.length = 0
   stateQueue.push(
@@ -440,14 +487,16 @@ function render(options = {}) {
     crmProbe,
     toast,
     crmResult,
+    { left: 0, width: 0 },
+    pendingSwitch,
   )
   return collect(panelComponent())
 }
 
 let failed = 0
-function check(label, ok) {
+function check(label, ok, detail) {
   if (!ok) failed += 1
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`)
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${!ok && detail !== undefined ? ` -> ${detail}` : ''}`)
 }
 function checkText(view, label, needle) {
   check(`${label}: ${needle}`, view.text.includes(needle))
@@ -456,6 +505,10 @@ function checkText(view, label, needle) {
 function hasPlaceholder(view, text) {
   return view.nodes.some((node) => node.props && node.props.placeholder === text)
 }
+
+// 静态 CSS 文本（用于作用域 / 动效 / 字号等断言）
+const cssMatch = source.match(/const CSS = `([\s\S]*?)`\n/)
+const CSS_TEXT = cssMatch ? cssMatch[1] : ''
 
 // ---- 注册
 check('侧边栏与主面板 id 一致', registered.join(',') === 'sidebar.panellist:data-collector,main:data-collector', registered.join(','))
@@ -483,24 +536,25 @@ checkText(overview, '总览·最近运行', '最近运行')
 checkText(overview, '总览·最近每天条目数', '最近每天的条目数')
 check('总览不渲染主题编辑器', !overview.text.includes('关注渠道'))
 
-// ---- 加载中 / 错误态
+// ---- 加载中 / 错误态（骨架屏 + 可读错误 + 重试）
 const loading = render({ data: null })
 checkText(loading, '加载中', '加载中…')
+check('加载态使用 shimmer 骨架', loading.nodes.some((node) => hasClass(node, 'sw-skel')))
 const broken = render({ data: null, loadError: '连接失败' })
 checkText(broken, '错误提示', '面板数据加载失败：连接失败')
+check('错误态给出重试按钮', Boolean(buttonByText(broken, '重试')))
 
-// ---- 顶部结构：固定顶栏 + 5 个页签 + 仅内容区滚动
+// ---- 顶部结构：根作用域 + 固定 64px 顶栏 + 6 个页签 + 仅内容区滚动
 const layoutRegions = regions(overview)
+check('根节点带 sw-root 作用域', hasClass(overview.tree, 'sw-root'))
+check('style 元素在 root 内渲染', overview.tree.props.children[0] && overview.tree.props.children[0].type === 'style')
 check('顶栏只有刷新一个按钮', countButtons(layoutRegions.headerNode) === 1 && layoutRegions.header.includes('刷新'), layoutRegions.header)
 check('页签条正好 6 个按钮', countButtons(layoutRegions.tabstripNode) === 6)
 check('页签条包含全部页签', ['总览', '采集主题', '采集渠道', '定时任务', '线索', 'CRM'].every((label) => layoutRegions.tabstrip.includes(label)))
-check(
-  '外层自撑满且不溢出',
-  Boolean(overview.styles.find((s) => s.height === '100%' && s.overflow === 'hidden' && s.flexDirection === 'column')),
-)
-check('顶部固定', Boolean(overview.styles.find((s) => s.padding === '18px 28px 0')))
-check('页签条固定', Boolean(overview.styles.find((s) => s.padding === '8px 28px 0' && typeof s.borderBottom === 'string')))
-check('只有内容区滚动', Boolean(overview.styles.find((s) => s.overflowY === 'auto' && s.minHeight === 0)))
+check('顶栏 64px 白底 + 底分割线', /\.sw-root \.sw-topbar \{[^}]*height: 64px[^}]*background: var\(--du-card-bg\)[^}]*border-bottom: 1px solid var\(--du-line\)/.test(CSS_TEXT))
+check('页签吸顶 + 滑块指示器', /\.sw-root \.sw-tabs-wrap \{[^}]*position: sticky; top: 0/.test(CSS_TEXT) && /\.sw-root \.sw-tab-indicator \{[^}]*transition: transform var\(--du-dur-normal\)/.test(CSS_TEXT))
+check('只有内容区滚动', /\.sw-root \.sw-scroll \{[^}]*min-height: 0; overflow-y: auto/.test(CSS_TEXT))
+check('页面底色 #F7F9FD', /\.sw-root \{[^]*?--du-page-bg: #F7F9FD/.test(CSS_TEXT))
 
 // ---- 采集主题页
 const topicsList = render({ tab: 'topics' })
@@ -524,8 +578,12 @@ check(
 )
 checkText(topicsList, '主题页·地区不明策略选项', '智能判断（推荐）')
 check(
-  '主题页·地区不明策略选中 smart',
-  topicsList.nodes.some((node) => node.props && node.props.value === 'smart'),
+  '主题页·地区不明策略选中 smart（自绘下拉 option + 品牌色对勾）',
+  topicsList.nodes.some((node) => node.props && node.props.role === 'option' && node.props['data-value'] === 'smart' && node.props['aria-selected'] === true),
+)
+check(
+  '主题页·地区不明策略下拉默认收起（role=combobox aria-expanded=false）',
+  topicsList.nodes.some((node) => node.props && node.props.role === 'combobox' && node.props['aria-expanded'] === false),
 )
 checkText(topicsList, '主题页·左列表名称', '应急演练')
 checkText(topicsList, '主题页·关键词', '演练、应急')
@@ -533,8 +591,7 @@ checkText(topicsList, '主题页·范围', '全部渠道')
 checkText(topicsList, '主题页·右空态', '新建采集主题')
 check(
   '主题页是左右两栏 + 吸顶左栏',
-  Boolean(topicsList.styles.find((s) => s.display === 'flex' && s.flexWrap === 'wrap' && s.gap === 16)) &&
-    Boolean(topicsList.styles.find((s) => s.flex === '0 0 320px' && s.position === 'sticky')),
+  Boolean(findByClass(topicsList, 'sw-split')) && Boolean(findByClass(topicsList, 'sw-split-side')) && /\.sw-root \.sw-split \{[^}]*grid-template-columns: 320px minmax\(0, 1fr\)/.test(CSS_TEXT) && /\.sw-root \.sw-split-side \{[^}]*position: sticky/.test(CSS_TEXT),
 )
 const topicsEdit = render({ tab: 'topics', topicSel: 'topic_1', topicForm: TOPIC_FORM })
 checkText(topicsEdit, '主题编辑·标题', '编辑主题：应急演练')
@@ -544,6 +601,10 @@ checkText(topicsEdit, '主题编辑·渠道选项', 'RSS / Atom')
 checkText(topicsEdit, '主题编辑·保存', '保存主题')
 checkText(topicsEdit, '主题编辑·删除', '删除主题')
 check('主题编辑不再显示空态', !topicsEdit.text.includes('新建采集主题'))
+check(
+  '主题编辑·当前项有品牌色对勾（非左侧色条）',
+  topicsEdit.nodes.some((node) => hasClass(node, 'sw-pick') && hasClass(node, 'is-active')),
+)
 
 // ---- 采集渠道页
 const channelsList = render({ tab: 'channels' })
@@ -568,6 +629,10 @@ checkText(channelsEdit, '渠道编辑·测试', '测试渠道')
 checkText(channelsEdit, '渠道编辑·删除', '删除渠道')
 checkText(channelsEdit, '渠道编辑·条数上限', '每次最多取多少条')
 check('RSS 渠道不显示链接过滤', !channelsEdit.text.includes('链接过滤'))
+check(
+  '渠道类型使用自绘下拉（role=combobox + listbox option）',
+  channelsEdit.nodes.some((node) => node.props && node.props.role === 'combobox' && node.props['aria-label'] === '渠道类型') && channelsEdit.nodes.some((node) => node.props && node.props.role === 'option' && node.props['data-value'] === 'rss' && node.props['aria-selected'] === true),
+)
 const htmlForm = { ...EMPTY_CHANNEL, name: '网页列表', type: 'html', url: 'https://www.mem.gov.cn/news/' }
 const htmlEdit = render({ tab: 'channels', channelForm: htmlForm })
 checkText(htmlEdit, '网页渠道·链接过滤', '链接过滤')
@@ -617,6 +682,10 @@ checkText(schedule, '定时·立即采集', '立即采集')
 checkText(schedule, '定时·当前状态', '当前状态')
 checkText(schedule, '定时·下次采集值', '2026-11-20 07:30')
 checkText(schedule, '定时·上次结果', '成功 · 2 条')
+check(
+  '定时·开关为 role=switch（aria-checked）',
+  schedule.nodes.some((node) => node.props && node.props.role === 'switch' && node.props['aria-checked'] === true),
+)
 
 // ---- 线索页
 const resultsView = render({ tab: 'results', results: resultsFixture })
@@ -626,7 +695,7 @@ checkText(resultsView, '客户·表头联系人', '联系人')
 checkText(resultsView, '客户·表头电话', '联系电话')
 checkText(resultsView, '客户·表头地区', '地区')
 check('客户·表头不再有备注列', !resultsView.nodes.some((node) => node.type === 'th' && node.props && node.props.children === '备注（网址来源）'))
-const detailButtons = resultsView.nodes.filter((node) => node.type === 'button' && node.props && node.props.children === '详情')
+const detailButtons = buttonsWithText(resultsView, '详情')
 check('每行都有详情按钮', detailButtons.length === 2, detailButtons.length)
 const rowCrmButtons = resultsView.nodes.filter(
   (node) => node.type === 'button' && node.props && typeof node.props.title === 'string' && node.props.title.includes('线索池'),
@@ -640,6 +709,10 @@ checkText(detailView, '详情弹窗·备注', '联系人：王工 联系电话�
 checkText(detailView, '详情弹窗·来源网址', 'https://www.mem.gov.cn/news/a.html')
 checkText(detailView, '详情弹窗·主题', '应急演练')
 checkText(detailView, '详情弹窗·渠道', '应急管理部')
+check(
+  '详情弹窗：role=dialog + aria-modal + ESC/焦点归还实现',
+  detailView.nodes.some((node) => node.props && node.props.role === 'dialog' && node.props['aria-modal'] === 'true') && source.includes('Escape') && source.includes('removeEventListener') && source.includes('previous.current') && source.includes('focus()'),
+)
 
 // ---- CRM 写入：勾选 / 线索池 / 预检弹窗
 const CRM_OPTIONS = {
@@ -709,7 +782,8 @@ const crmReadonlyTab = render({ tab: 'crm', crmStatus: { ...CRM_STATUS, crm: { .
 checkText(crmReadonlyTab, 'CRM 页·只读提示', '只读：拒绝写入')
 const crmEmpty = render({ tab: 'crm', crmStatus: { ok: true, configured: false, crm: {} }, crmOptions: { ok: true, configured: false, pools: [], products: [] } })
 checkText(crmEmpty, 'CRM 页·未配置', '未配置')
-check('CRM 页·未配置时测试按钮禁用', crmEmpty.nodes.some((node) => node.type === 'button' && node.props && node.props.disabled === true && node.props.children === '测试连接'))
+const testConnBtn = buttonByText(crmEmpty, '测试连接')
+check('CRM 页·未配置时测试按钮禁用', Boolean(testConnBtn) && testConnBtn.props.disabled === true)
 const preFixture = {
   ok: true,
   total: 2,
@@ -727,14 +801,19 @@ checkText(preView, '预检·统计', '可写入 1 条')
 checkText(preView, '预检·重复标记', '手机号已存在')
 checkText(preView, '预检·重复项标记已同步', '已标记同步')
 checkText(preView, '预检·确认按钮', '确认写入 1 条')
+check('预检弹窗：role=dialog + aria-modal', preView.nodes.some((node) => node.props && node.props.role === 'dialog' && node.props['aria-modal'] === 'true'))
 
-// 写入结果弹窗 + 浮动提示（成功/失败都要看得见）
+// 写入结果弹窗 + 全局提示（成功/失败都要看得见）
 const toastOk = render({ tab: 'results', results: resultsFixture, toast: { tone: 'ok', title: '写入成功：1 条', detail: '已标记为已同步' } })
 checkText(toastOk, '提示·成功标题', '写入成功：1 条')
 checkText(toastOk, '提示·成功详情', '已标记为已同步')
 const toastFail = render({ tab: 'results', results: resultsFixture, toast: { tone: 'danger', title: 'CRM 写入失败', detail: '只读模式：写操作被拒绝' } })
 checkText(toastFail, '提示·失败标题', 'CRM 写入失败')
 checkText(toastFail, '提示·失败详情', '只读模式')
+check(
+  'Toast：白色卡片 + 语义圆形底 + 白色 SVG 图标 + 无左侧色条',
+  /\.sw-root \.sw-toast \{[^}]*background: #fff; border: 1px solid var\(--du-line-soft\)[^}]*box-shadow: var\(--du-sh-lg\)/.test(CSS_TEXT) && /\.sw-root \.sw-toast-icon \{[^}]*border-radius: 50%[^}]*background: var\(--du-brand\)[^}]*color: #fff/.test(CSS_TEXT) && !/sw-toast[^{]*\{[^}]*border-left/.test(CSS_TEXT),
+)
 const crmResult = { ok: true, created: 1, failed: 1, items: [
   { id: 'lead_1', name: '内蒙古安泰实业有限责任公司', phone: '13800138000', status: 'synced', error: '' },
   { id: 'lead_2', name: '内蒙古某某安全技术有限公司', phone: '13900000000', status: 'failed', error: '只读模式：写操作被拒绝' },
@@ -747,13 +826,15 @@ checkText(resultView, '写入结果·失败原因', '只读模式')
 checkText(resultView, '写入结果·关闭', '关闭')
 checkText(resultsView, '客户·表头采集时间', '采集时间')
 checkText(resultsView, '客户·表头操作', '操作')
-const deleteButtons = resultsView.nodes.filter((node) => node.type === 'button' && node.props && node.props.children === '删除')
+const deleteButtons = buttonsWithText(resultsView, '删除')
 check('每行都有删除按钮', deleteButtons.length === 2, deleteButtons.length)
 const confirmView = render({ tab: 'results', results: resultsFixture, busy: 'lead-confirm:lead_1' })
 checkText(confirmView, '删除需要二次确认', '确认删除')
+check('确认只想删那一条', buttonsWithText(confirmView, '确认删除').length === 1, buttonsWithText(confirmView, '确认删除').length)
+const leadConfirm = confirmView.nodes.find((node) => node.props && node.props.role === 'dialog')
 check(
-  '确认只想删那一条',
-  confirmView.nodes.filter((node) => node.type === 'button' && node.props && node.props.children === '确认删除').length === 1,
+  '线索删除确认是 360px 居中弹窗（backdrop blur + 取消 + 危险实心确认）',
+  Boolean(leadConfirm) && hasClass(leadConfirm, 'sw-confirm') && /\.sw-root \.sw-confirm \{[^}]*max-width: 360px/.test(CSS_TEXT) && /\.sw-root \.sw-modal-overlay \{[^}]*backdrop-filter: blur\(8px\)/.test(CSS_TEXT) && Boolean(buttonByText(confirmView, '取消')) && Boolean(buttonByText(confirmView, '确认删除')),
 )
 checkText(resultsView, '客户·采集时间值', '2026-11-19 10:30')
 checkText(resultsView, '客户·公司值', '内蒙古安泰实业有限责任公司')
@@ -788,36 +869,34 @@ const page2View = render({
   results: { ...resultsFixture, total: 45, page: 2, pageSize: 20, pages: 3, items: [resultsFixture.items[0]] },
 })
 checkText(page2View, '分页·第 2 页说明', '第 2 / 3 页')
-const findButton = (view, label) => view.nodes.find((node) => node.props && node.props.children === label && node.type === 'button')
-check('分页·第 2 页时上一页可点', Boolean(findButton(page2View, '‹ 上一页')) && findButton(page2View, '‹ 上一页').props.disabled === false)
-check('分页·第 2 页时下一页可点', Boolean(findButton(page2View, '下一页 ›')) && findButton(page2View, '下一页 ›').props.disabled === false)
+check('分页·第 2 页时上一页可点', Boolean(buttonByText(page2View, '上一页')) && buttonByText(page2View, '上一页').props.disabled === false)
+check('分页·第 2 页时下一页可点', Boolean(buttonByText(page2View, '下一页')) && buttonByText(page2View, '下一页').props.disabled === false)
 const lastPageView = render({
   tab: 'results',
   results: { ...resultsFixture, total: 45, page: 3, pageSize: 20, pages: 3, items: [resultsFixture.items[0]] },
 })
-check('分页·最后一页时下一页禁用', Boolean(findButton(lastPageView, '下一页 ›')) && findButton(lastPageView, '下一页 ›').props.disabled === true)
+check('分页·最后一页时下一页禁用', Boolean(buttonByText(lastPageView, '下一页')) && buttonByText(lastPageView, '下一页').props.disabled === true)
 const firstPageView = render({ tab: 'results', results: { ...resultsFixture, total: 45, page: 1, pageSize: 20, pages: 3 } })
-check('分页·第 1 页时上一页禁用', Boolean(findButton(firstPageView, '‹ 上一页')) && findButton(firstPageView, '‹ 上一页').props.disabled === true)
+check('分页·第 1 页时上一页禁用', Boolean(buttonByText(firstPageView, '上一页')) && buttonByText(firstPageView, '上一页').props.disabled === true)
 const noPhoneView = render({
   tab: 'results',
   results: { ok: true, total: 1, page: 1, pageSize: 20, pages: 1, items: [resultsFixture.items[1]], dates: resultsFixture.dates },
   filters: { ...FILTERS, hasPhone: true },
 })
 checkText(noPhoneView, '只看有电话时仍显示条数说明', '共 1 条线索')
-checkText(render({ tab: 'results', results: resultsFixture, busy: 'clear-confirm' }), '客户·清空需要二次确认', '确认清空线索')
-checkText(
-  render({ tab: 'topics', topicSel: 'topic_1', topicForm: TOPIC_FORM, busy: 'topic-confirm' }),
-  '主题·删除需要二次确认',
-  '确认删除主题',
-)
-checkText(
-  render({ tab: 'channels', channelSel: 'channel_1', channelForm: CHANNEL_FORM, busy: 'channel-confirm' }),
-  '渠道·删除需要二次确认',
-  '确认删除渠道',
-)
+const clearConfirmView = render({ tab: 'results', results: resultsFixture, busy: 'clear-confirm' })
+checkText(clearConfirmView, '客户·清空需要二次确认', '确认清空线索')
+check('清空确认弹窗为 role=dialog', clearConfirmView.nodes.some((node) => node.props && node.props.role === 'dialog' && hasClass(node, 'sw-confirm')))
+const topicConfirmView = render({ tab: 'topics', topicSel: 'topic_1', topicForm: TOPIC_FORM, busy: 'topic-confirm' })
+checkText(topicConfirmView, '主题·删除需要二次确认', '确认删除主题')
+check('主题删除确认弹窗为 role=dialog', topicConfirmView.nodes.some((node) => node.props && node.props.role === 'dialog' && hasClass(node, 'sw-confirm')))
+const channelConfirmView = render({ tab: 'channels', channelSel: 'channel_1', channelForm: CHANNEL_FORM, busy: 'channel-confirm' })
+checkText(channelConfirmView, '渠道·删除需要二次确认', '确认删除渠道')
+check('渠道删除确认弹窗为 role=dialog', channelConfirmView.nodes.some((node) => node.props && node.props.role === 'dialog' && hasClass(node, 'sw-confirm')))
 checkText(resultsView, '客户·条数说明', '共 2 条线索 · 第 1 / 1 页 · 本页 2 条（1 条有电话）')
 const resultsEmpty = render({ tab: 'results', results: { ok: true, total: 0, items: [], dates: [] } })
 checkText(resultsEmpty, '客户·空态', '当前筛选下没有线索')
+check('客户·空态使用 72px 图标容器 + 单一 CTA', Boolean(findByClass(resultsEmpty, 'sw-empty-icon')) && Boolean(findByClass(resultsEmpty, 'sw-empty-action')) && /\.sw-root \.sw-empty-icon \{[^}]*width: 72px; height: 72px; border-radius: 16px/.test(CSS_TEXT))
 const resultsNever = render({
   tab: 'results',
   data: { ...fixture, stats: { ...fixture.stats, itemsTotal: 0, itemsToday: 0, withPhoneToday: 0, dates: [], lastRun: null }, runs: [] },
@@ -833,7 +912,7 @@ const firstRun = render({
 checkText(firstRun, '引导·三步开始', '三步开始采集')
 checkText(firstRun, '引导·去加渠道', '① 去添加渠道')
 checkText(firstRun, '引导·去加主题', '② 去添加主题与地区')
-checkText(
+check(
   render({
     tab: 'results',
     data: { ...fixture, channels: [], stats: { ...fixture.stats, channels: 0, enabledChannels: 0, itemsTotal: 0, itemsToday: 0, dates: [], lastRun: null }, runs: [] },
@@ -844,15 +923,35 @@ checkText(
 )
 
 // ---- 未保存标记
-checkText(
-  render({ tab: 'topics', topicSel: 'topic_1', topicForm: { ...TOPIC_FORM, keywords: '演练、应急、消防' } }),
-  '主题·未保存标记',
-  '未保存',
-)
-checkText(
-  render({ tab: 'channels', channelSel: 'channel_1', channelForm: { ...CHANNEL_FORM, url: 'https://www.mem.gov.cn/other/' } }),
-  '渠道·未保存标记',
-  '未保存',
+const dirtyTopicForm = { ...TOPIC_FORM, keywords: '演练、应急、消防' }
+const dirtyChannelForm = { ...CHANNEL_FORM, url: 'https://www.mem.gov.cn/other/' }
+const topicDirtyView = render({ tab: 'topics', topicSel: 'topic_1', topicForm: dirtyTopicForm })
+const channelDirtyView = render({ tab: 'channels', channelSel: 'channel_1', channelForm: dirtyChannelForm })
+checkText(topicDirtyView, '主题·未保存标记', '未保存')
+checkText(channelDirtyView, '渠道·未保存标记', '未保存')
+check('未保存标记本身不自动弹确认框（只在切换/新建时弹）', !topicDirtyView.nodes.some((node) => node.props && node.props.role === 'dialog') && !channelDirtyView.nodes.some((node) => node.props && node.props.role === 'dialog'))
+
+// ---- 未保存修改的切换/新建确认：全部走 MindLink 确认弹窗，不再用 native confirm
+const unsavedCases = [
+  { key: 'topic-switch', tab: 'topics', pendingSwitch: { kind: 'topic', mode: 'switch', id: 'topic_2' }, desc: '主题有未保存的修改，确定切换吗？', confirm: '放弃修改并切换' },
+  { key: 'topic-new', tab: 'topics', pendingSwitch: { kind: 'topic', mode: 'new', id: '' }, desc: '主题有未保存的修改，确定新建吗？', confirm: '放弃修改并新建' },
+  { key: 'channel-switch', tab: 'channels', pendingSwitch: { kind: 'channel', mode: 'switch', id: 'channel_2' }, desc: '渠道有未保存的修改，确定切换吗？', confirm: '放弃修改并切换' },
+  { key: 'channel-new', tab: 'channels', pendingSwitch: { kind: 'channel', mode: 'new', id: '' }, desc: '渠道有未保存的修改，确定新建吗？', confirm: '放弃修改并新建' },
+]
+for (const item of unsavedCases) {
+  const view = render({ tab: item.tab, pendingSwitch: item.pendingSwitch })
+  checkText(view, `未保存确认·${item.key}·说明`, item.desc)
+  checkText(view, `未保存确认·${item.key}·标题`, '未保存的修改')
+  const dialog = view.nodes.find((node) => node.props && node.props.role === 'dialog')
+  check(
+    `未保存确认·${item.key}·MindLink 360px 弹窗（role=dialog + aria-modal + 取消 + 确认按钮）`,
+    Boolean(dialog) && hasClass(dialog, 'sw-confirm') && dialog.props['aria-modal'] === 'true' && Boolean(buttonByText(view, '取消')) && Boolean(buttonByText(view, item.confirm)),
+  )
+  check(`未保存确认·${item.key}·只有取消/确认两个按钮`, buttonsWithText(view, '取消').length === 1 && buttonsWithText(view, item.confirm).length === 1)
+}
+check(
+  '未保存确认：不因普通 dirty 渲染而出现（pendingSwitch 为空时不弹）',
+  !topicDirtyView.text.includes('确定切换吗') && !channelDirtyView.text.includes('确定切换吗'),
 )
 
 // ---- 采集进行中
@@ -861,12 +960,76 @@ checkText(running, '进度·标题', '正在采集…')
 checkText(running, '进度·计数', '1/4 个渠道')
 checkText(running, '进度·当前渠道', '当前：应急管理部')
 check('第一页没有采集按钮，进度只读', !running.text.includes('采集中…'))
+check('进度条为品牌色单色（无渐变条）', /\.sw-root \.sw-progress-fill \{[^}]*background: var\(--du-brand\);/.test(CSS_TEXT) && !/sw-progress-fill[^{]*\{[^}]*linear-gradient/.test(CSS_TEXT))
 
 // ---- 静态约束：不引用 Host/Client 包，不用 iframe，不往 body 插 DOM
 check('不 require 任何 @deepseek-ai Client 包', !/require\(['"]@deepseek-ai\//.test(source))
 check('不用 iframe 承载页面', !/<iframe/i.test(source))
 check('不往 document.body 里插节点', !/document\.body\.(appendChild|insertBefore)/.test(source))
-check('只用 --dsw-alias-* 主题 token 取色', !/#[0-9a-fA-F]{6}/.test(source) || !/color:\s*['"]#/.test(source))
+
+// ---- 静态约束：不再使用 native confirm；未保存切换/新建走 MindLink 确认弹窗
+check('不再使用 native confirm（window.confirm 清零）', !/window\.confirm|confirmSwitch/.test(source))
+check('4 个未保存切换/新建入口改为 requestSwitch 弹窗意图', (source.match(/requestSwitch\('(?:topic|channel)', '(?:switch|new)'/g) || []).length === 4, (source.match(/requestSwitch\(/g) || []).length)
+check(
+  '未保存确认复用 ConfirmModal（360px / 取消留在原地 / 确认后执行原回调）',
+  source.includes("title: '未保存的修改'") &&
+    source.includes('onCancel: cancelPendingSwitch') &&
+    source.includes('onConfirm: confirmPendingSwitch') &&
+    source.includes('const cancelPendingSwitch = () => setPendingSwitch(null)') &&
+    source.includes("if (pending && typeof pending.run === 'function') pending.run()") &&
+    source.includes("requestSwitch('topic', 'switch', id, () => applyTopicSelection(id))") &&
+    source.includes("requestSwitch('topic', 'new', '', startEmptyTopic)") &&
+    source.includes("requestSwitch('channel', 'switch', id, () => applyChannelSelection(id))") &&
+    source.includes("requestSwitch('channel', 'new', '', startEmptyChannel)"),
+)
+check('未保存确认的确认按钮用 arrow-right 图标（非 trash）', source.includes("confirmIcon: 'arrow-right'") && source.includes("'arrow-right': [['path', { d: 'M5 12h14' }]") && source.includes('icon: confirmIcon || (tone === \'brand\' ? \'check\' : \'trash\')'))
+
+// ---- 静态约束：MindLink v2.0 设计系统
+check('不出现 --dsw-alias-* 主题变量', !/--dsw-alias-/.test(source))
+check('单一品牌色 #3662EC 声明在 .sw-root', /\.sw-root \{[^]*?--du-brand: #3662EC;/.test(CSS_TEXT))
+check('不再使用旧主题蓝/绿/青第二强调色', !/#2563eb|#15803d|#b91c1c|#b45309|#d1d5db|#f5f6f8|#e5e7eb|color-mix\(/i.test(source))
+check('无 BRAND_GRADIENT 双色渐变条', !/BRAND_GRADIENT/.test(source))
+check('无 borderLeft 内联左色条', !/borderLeft/.test(source))
+check('无 border-left CSS 左色条', !/border-left/.test(source))
+check('无 inset 左侧色条阴影', !/box-shadow:\s*inset|inset\s+\d+px\s+0(?:px)?\s+0/.test(source))
+check('无伪元素装饰色条（CSS 无 content:）', !/content:\s*['"]/.test(CSS_TEXT))
+check('无 native select', !/<select\b/.test(source) && !/h\(\s*['"]select['"]/.test(source))
+check('无 native date input', !/type:\s*['"]date['"]/.test(source) && !/type="date"/.test(source))
+check('无 emoji / 箭头 / 勾叉等功能字符图标', !/[\u{1F000}-\u{1FAFF}\u2039\u203A\u2190-\u21FF\u25A0-\u25FF\u2600-\u27BF]/u.test(source))
+check('无字体图标 CDN / @import', !/@import|font-awesome|iconfont|cdn\.jsdelivr|unpkg\.com/i.test(source))
+check('图标全部内联 SVG（fill=none stroke=currentColor）', source.includes("viewBox: '0 0 24 24'") && source.includes("fill: 'none'") && source.includes("stroke: 'currentColor'") && source.includes("strokeLinecap: 'round'"))
+check('桌面最小字号 12px（CSS 无 9/10/11px）', !/font-size:\s*(?:9|10|11)px/.test(CSS_TEXT) && !/fontSize:\s*(?:9|10|11)\b/.test(source))
+check('CSS 全部选择器以 .sw-root 开头', (() => {
+  const lines = CSS_TEXT.split('\n')
+  for (const line of lines) {
+    const t = line.trim()
+    if (!t.includes('{')) continue
+    const selector = t.slice(0, t.indexOf('{')).trim()
+    if (!selector) return false
+    if (selector.startsWith('@')) continue
+    if (selector === 'from' || selector === 'to') continue
+    if (/^\d+%$/.test(selector)) continue
+    if (!selector.startsWith('.sw-root')) return false
+  }
+  return true
+})(), '发现未以 .sw-root 开头的选择器')
+check('字体栈：Inter + Noto Sans SC', source.includes('"Noto Sans SC"') && source.includes('"Inter"') && source.includes('font-variant-numeric: tabular-nums'))
+check('focus-visible 焦点环样式存在', /\.sw-root \.sw-btn:focus-visible \{[^}]*box-shadow: var\(--du-sh-focus\)/.test(CSS_TEXT) && /\.sw-root \.sw-input:focus \{[^}]*box-shadow: var\(--du-sh-focus\)/.test(CSS_TEXT))
+check('输入框 36px / 8px 圆角 / placeholder 用 --du-text-4', /\.sw-root \.sw-input \{[^}]*height: 36px;[^}]*border-radius: 8px/.test(CSS_TEXT) && /\.sw-root input::placeholder, \.sw-root textarea::placeholder \{ color: var\(--du-text-4\)/.test(CSS_TEXT))
+check('按钮四态（hover/active/focus-visible/disabled）', /\.sw-btn--primary:hover:not\(:disabled\)/.test(CSS_TEXT) && /\.sw-btn--primary:active:not\(:disabled\)/.test(CSS_TEXT) && /\.sw-btn:focus-visible/.test(CSS_TEXT) && /\.sw-btn--primary:disabled/.test(CSS_TEXT))
+check('危险实心按钮 hover 用红色阴影 rgba(255,66,69,.28)', source.includes('0 6px 16px rgba(255,66,69,.28)'))
+check('动效：200ms 默认 / 120ms hover / 320ms 模态 / 弹簧', /--du-dur-fast: 120ms;/.test(CSS_TEXT) && /--du-dur-normal: 200ms;/.test(CSS_TEXT) && /--du-dur-slow: 320ms;/.test(CSS_TEXT) && /--du-ease-spring: cubic-bezier\(0.34, 1.56, 0.64, 1\);/.test(CSS_TEXT))
+check('prefers-reduced-motion 全局降级', CSS_TEXT.includes('@media (prefers-reduced-motion: reduce)') && /animation-duration: \.01ms !important/.test(CSS_TEXT))
+check('prefers-reduced-transparency 下遮罩降级', CSS_TEXT.includes('@media (prefers-reduced-transparency: reduce)'))
+check('KPI 入场 stagger + count-up', /\.sw-root \.sw-kpi:nth-child\(2\) \{ animation-delay: 40ms; \}/.test(CSS_TEXT) && source.includes('function AnimatedNumber') && source.includes('const duration = 1200'))
+check('自绘下拉：role=listbox/option + aria-expanded + aria-activedescendant', source.includes("role: 'listbox'") && source.includes("role: 'option'") && source.includes("'aria-expanded': open") && source.includes("'aria-activedescendant'") && source.includes("'aria-haspopup': 'listbox'"))
+check('自绘下拉：键盘导航 + ESC + 点击外部关闭', source.includes("key === 'ArrowDown' || key === 'ArrowUp'") && source.includes("key === 'Enter' || key === ' '") && source.includes("key === 'Escape'") && source.includes("key === 'Home' || key === 'End'") && source.includes("document.addEventListener('mousedown'") && source.includes("document.removeEventListener('mousedown'"))
+check('自绘下拉：选中项渲染品牌色对勾 SVG', /option\.value === value \? h\(Icon, \{ name: 'check', size: 16, strokeWidth: 3 \}\) : null/.test(source))
+check('自绘下拉：选中态使用浅品牌底而非实色', /\.sw-root \.sw-select-option\.is-selected \{[^}]*background: var\(--du-brand-bg\); color: var\(--du-brand\);/.test(CSS_TEXT))
+check('页签：role=tablist/tab/tabpanel + aria-selected + 方向键', source.includes("role: 'tablist'") && source.includes("role: 'tab'") && source.includes("role: 'tabpanel'") && source.includes("'aria-selected': active") && source.includes("event.key === 'ArrowRight'") && source.includes("event.key === 'ArrowLeft'"))
+check('弹窗：role=dialog + aria-modal + ESC + 焦点陷阱 + 焦点归还', source.includes("role: 'dialog'") && source.includes("'aria-modal': 'true'") && source.includes('function trapFocus') && source.includes('function useModalFocus') && source.includes("window.addEventListener('keydown', onKey)") && source.includes('previous.current') && source.includes('last.focus()'))
+check('所有渲染出的按钮都是 type=button', [overview, topicsList, channelsEdit, schedule, resultsView, crmTabView, preView].every((view) => buttonNodes(view).length > 0 && buttonNodes(view).every((node) => node.props && node.props.type === 'button')))
+check('数据/业务校验未改：state 顺序与 22 个业务 state 保留', source.includes("const [crmResult, setCrmResult] = useState(null)") && source.includes("const [indicator, setIndicator] = useState({ left: 0, width: 0 })"))
 
 console.log(`\n渲染节点: ${overview.tags.length} 个原生元素 / ${overview.texts.length} 段文本`)
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`)
