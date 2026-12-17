@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Model price board",
+    "description": "Compare published prices of Chinese LLM and vision models: estimate daily cost from your own token and image volume, sort from cheapest to most expensive, edit prices, and keep a daily snapshot that marks increases and decreases. Ships 31 models from DeepSeek, Alibaba Bailian, Doubao, Zhipu, Kimi and Tencent Hunyuan, sourced from vendor pricing pages and stored locally."
+  }
+}

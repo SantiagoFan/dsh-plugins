@@ -1,0 +1,66 @@
+{
+  "name": "@mindlink-ai/dsh-model-price-board",
+  "version": "0.2.0",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "description": "Model price board: compare published prices of Chinese LLM and vision models, estimate daily cost from your own token volume, edit prices, and keep a daily snapshot that shows increases and decreases.",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "pricing",
+    "llm",
+    "vision",
+    "cost"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SantiagoFan/dsh-plugins.git",
+    "directory": "packages/model-price-board"
+  },
+  "homepage": "https://github.com/SantiagoFan/dsh-plugins#readme",
+  "bugs": {
+    "url": "https://github.com/SantiagoFan/dsh-plugins/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/catalog.js",
+    "cordis.patch.yml",
+    "locale/zh.json",
+    "locale/en.json",
+    "icon.svg",
+    "README.md",
+    "test/catalog.mjs",
+    "test/client-render.mjs"
+  ],
+  "scripts": {
+    "test": "node test/catalog.mjs && node test/client-render.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "思链科技（MindLink）"
+}

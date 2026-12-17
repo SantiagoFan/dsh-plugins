@@ -1,0 +1,4 @@
+- insert:
+    - id: model-price-board
+      name: '@mindlink-ai/dsh-model-price-board'
+      config: {}
