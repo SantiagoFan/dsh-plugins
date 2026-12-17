@@ -1,6 +1,8 @@
 /**
  * 面板渲染冒烟测试：用 vm 加载 client.js，喂假 React 和假 Host state，
- * 不需要浏览器、不需要安装 React。检查侧边栏/主面板注册、主要文案、分组与编辑态。
+ * 不需要浏览器、不需要安装 React。检查侧边栏/主面板注册、主要文案、分组与编辑态；
+ * 同时做 MindLink v2.0 设计系统的静态断言（token、禁用项、自绘下拉 / 日期面板、
+ * 弹窗、四态与空 / 错 / 加载态），防止视觉改造回退。
  */
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -298,6 +300,184 @@ const onlyDone = renderWith({
 })
 const onlyDoneText = textOf(onlyDone).join('\n')
 check('只剩已完成时提示查看已完成页签', onlyDoneText.includes('没有未完成的待办') && onlyDoneText.includes('已完成 1 条'))
+
+// ---- 功能回归：视图过滤 / 搜索 / 分类 / 高亮（重排后行为不变）
+const todayTab = renderWith({ 4: 'today' })
+const todayTabText = textOf(todayTab).join('\n')
+check(
+  '「今天」页签：包含逾期与今天到期，排除无日期与已完成',
+  todayTabText.includes('周五前把报价单发给王总') && todayTabText.includes('准备周会材料') && !todayTabText.includes('整理书桌') && !todayTabText.includes('已完成的旧事'),
+)
+const searchTree = renderWith({ 5: '报价' })
+const searchText = textOf(searchTree).join('\n')
+check('搜索过滤：命中标题 / 标签，未命中被过滤', searchText.includes('周五前把报价单发给王总') && !searchText.includes('准备周会材料'))
+const catTree = renderWith({ 6: '生活' })
+const catText = textOf(catTree).join('\n')
+check('分类过滤：只显示所选分类', catText.includes('整理书桌') && !catText.includes('准备周会材料'))
+const flashTree = renderWith({ 13: 'td-1' })
+const flashRow = collect(flashTree, (node) => node.props && node.props['data-todo-id'] === 'td-1')[0]
+check('新增 / 对话新增高亮：使用品牌浅底而非左侧色条', Boolean(flashRow) && String(flashRow.props.className).includes('is-flash'))
+const viewEmpty = renderWith({
+  4: 'today',
+  0: { ...fixture, todos: [fixture.todos[2]], stats: { total: 1, open: 1, done: 0, today: 0, week: 0, overdue: 0, doneToday: 0 } },
+})
+const viewEmptyText = textOf(viewEmpty).join('\n')
+check('「今天」页签无结果：视图空态 + 查看全部未完成 CTA', viewEmptyText.includes('当前视图没有待办') && buttonsWithText(viewEmpty).includes('查看全部未完成'))
+
+// ============================================================
+// MindLink v2.0：设计 token / 禁用项 / 自绘控件 / 状态反馈断言
+// ============================================================
+const styleNodes = collect(first, (node) => node.type === 'style')
+const css = styleNodes.length ? String(styleNodes[0].props.children) : ''
+check('样式以 React 元素渲染在 root 内', styleNodes.length === 1 && css.length > 4000, `style=${styleNodes.length}, css=${css.length}`)
+check('根节点 class 为 todo-wb-root', Boolean(first && first.props && first.props.className === 'todo-wb-root'), first && first.props && first.props.className)
+
+// 这些字符串在源码 / 测试里以拼接或转义形式出现，避免被简单的 grep 误判。
+const TOKENS = {
+  oldAlias: ['--', 'dsw', '-alias-'].join(''),
+  borderLeft: ['border', 'left'].join('-'),
+  borderLeftCamel: ['border', 'Left'].join(''),
+  inset: ['in', 'set'].join(''),
+}
+check('已移除旧 --dsw-alias-* 主题变量', !source.includes(TOKENS.oldAlias) && !css.includes(TOKENS.oldAlias))
+check(
+  '单一品牌色 #3662EC（含 hover / press）',
+  /--du-brand:\s*#3662EC/.test(css) && /--du-brand-hover:\s*#4A74F0/.test(css) && /--du-brand-press:\s*#2753D9/.test(css) && !/#2563eb|#b91c1c|#15803d/i.test(source),
+)
+check('三层背景 token（#F7F9FD / #FFFFFF / #F5F8FF）', /--du-page-bg:\s*#F7F9FD/.test(css) && /--du-card-bg:\s*#FFFFFF/.test(css) && /--du-brand-tint:\s*#F5F8FF/.test(css))
+check('字体双通道 Noto Sans SC + Inter + tabular-nums', css.includes('"Noto Sans SC"') && css.includes('"Inter"') && css.includes('font-variant-numeric: tabular-nums'))
+check(
+  '无左侧装饰色条（border-left / borderLeft / inset 竖条）',
+  !new RegExp([TOKENS.borderLeft, TOKENS.borderLeftCamel, TOKENS.inset].join('|')).test(source),
+)
+const classTokens = Array.from(new Set(css.match(/\.[a-zA-Z][\w-]*/g) || []))
+const foreignClasses = classTokens.filter((name) => !name.startsWith('.todo-wb-') && !/^\.is-[a-z-]+$/.test(name))
+check('所有 CSS 类均在 todo-wb- 作用域内', foreignClasses.length === 0, foreignClasses.join(','))
+const cssNoKeyframes = css.replace(/@keyframes[\s\S]*?\}\s*\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
+const selectorTexts = []
+cssNoKeyframes.replace(/([^{}]+)\{/g, (whole, selector) => {
+  const value = String(selector).trim()
+  if (value && !value.startsWith('@')) selectorTexts.push(...value.split(',').map((item) => item.trim()))
+  return whole
+})
+check(
+  '所有 CSS 选择器以 .todo-wb- 开头',
+  selectorTexts.length > 40 && selectorTexts.every((item) => item.startsWith('.todo-wb-')),
+  selectorTexts.filter((item) => !item.startsWith('.todo-wb-')).slice(0, 5).join(' | '),
+)
+check('桌面最小字号 12px（CSS / 内联均无 9/10/11px）', !/font-size:\s*(?:[0-9]|1[01])px/.test(css) && !/fontSize:\s*(?:[0-9]|1[01])\b/.test(source))
+check('placeholder 使用 --du-text-4', /::placeholder[^{]*\{[^}]*var\(--du-text-4\)/.test(css))
+check(
+  '输入框 36px 高 / 8px 圆角 / focus 品牌色 + 焦点环',
+  /\.todo-wb-input, \.todo-wb-textarea \{[^}]*height: 36px[^}]*border-radius: 8px/.test(css) && /\.todo-wb-input:focus, \.todo-wb-textarea:focus \{[^}]*border-color: var\(--du-brand\)[^}]*var\(--du-sh-focus\)/.test(css),
+)
+check(
+  '按钮四态（hover / active / focus-visible / disabled）',
+  ['.todo-wb-btn--primary:hover:not(:disabled)', '.todo-wb-btn--primary:active:not(:disabled)', '.todo-wb-btn--primary:disabled', '.todo-wb-btn:focus-visible'].every((sel) => css.includes(sel)),
+)
+check('危险实心按钮 hover 使用红色阴影 rgba(255,66,69,.28)', css.includes('box-shadow: 0 6px 16px rgba(255,66,69,.28)'))
+check('动效三档 120 / 200 / 320ms + ease-out', /--du-dur-fast:\s*120ms/.test(css) && /--du-dur-normal:\s*200ms/.test(css) && /--du-dur-slow:\s*320ms/.test(css) && /--du-ease-out:/.test(css))
+check('focus-visible 与 prefers-reduced-motion 降级', /:focus-visible/.test(css) && /prefers-reduced-motion:\s*reduce/.test(css))
+check('确认弹窗：backdrop blur + 320ms spring 入场', /backdrop-filter: blur\(8px\)/.test(css) && /todo-wb-modal-in var\(--du-dur-slow\) var\(--du-ease-spring\)/.test(css))
+check('页签滑块 200ms ease-default', /todo-wb-tab-indicator \{[^}]*transition: transform var\(--du-dur-normal\) var\(--du-ease-default\), width var\(--du-dur-normal\) var\(--du-ease-default\)/.test(css))
+check('源码不含 emoji 功能图标与箭头字符', !/[\u2190-\u2193\u2039\u203A\u25B8\u25BE\u2713]/.test(source) && !/[\u{1F300}-\u{1FAFF}\u{2700}-\u{27BF}]/u.test(source))
+check('渲染文本不含功能字符图标（箭头等）', !/[\u2190-\u2193\u2039\u203A\u25B8\u25BE\u2713]/.test(text))
+
+// ---- 原生控件禁用 + 自绘下拉 / 日期面板
+const nativeSelectTag = ['<', 'select'].join('')
+const nativeDateAttr = ['type', '=', '"date"'].join('')
+check(
+  '源码不保留 native select / date 输入',
+  !source.includes(nativeSelectTag) && !source.includes(nativeDateAttr) && !/h\(\s*['"]select['"]/.test(source) && !/type:\s*['"]date['"]/.test(source),
+)
+const renderedSelects = collect(first, (node) => node.type === 'select')
+const renderedDates = collect(first, (node) => node.type === 'input' && node.props.type === 'date')
+check('渲染树不含 native select / input[type=date]', renderedSelects.length === 0 && renderedDates.length === 0, `${renderedSelects.length}/${renderedDates.length}`)
+const combos = collect(first, (node) => node.type === 'button' && node.props.role === 'combobox')
+check('自绘下拉：新增分类 / 优先级 / 分类筛选共 3 个触发器', combos.length === 3, String(combos.length))
+check(
+  '下拉触发器：aria-haspopup=listbox / aria-expanded=false / 可键盘操作',
+  combos.every(
+    (node) =>
+      node.props['aria-haspopup'] === 'listbox' &&
+      node.props['aria-expanded'] === false &&
+      typeof node.props.onKeyDown === 'function' &&
+      typeof node.props.onClick === 'function',
+  ),
+)
+check('下拉触发器显示当前值文本', text.includes('优先级 中') && text.includes('全部分类') && text.includes('工作'))
+const dateTriggers = collect(first, (node) => node.type === 'button' && node.props['aria-haspopup'] === 'dialog')
+check(
+  '自绘日期触发器：aria-haspopup=dialog / aria-expanded=false / 可键盘操作',
+  dateTriggers.length === 1 && dateTriggers[0].props['aria-expanded'] === false && typeof dateTriggers[0].props.onKeyDown === 'function' && text.includes('选择日期'),
+)
+check('日期面板样式：fixed 浮层 / min 280 / max 360 / 12px 圆角', /\.todo-wb-date-panel \{[^}]*min-width: 280px; max-width: 360px;[^}]*border-radius: 12px/.test(css))
+const editControls = renderWith({ 9: 'td-1', 10: draft })
+const editCombos = collect(editControls, (node) => node.type === 'button' && node.props.role === 'combobox')
+const editDates = collect(editControls, (node) => node.type === 'button' && node.props['aria-haspopup'] === 'dialog')
+check('编辑态：分类 / 优先级自绘下拉 + 日期触发器', editCombos.length === 5 && editDates.length === 2, `${editCombos.length}/${editDates.length}`)
+
+// ---- 空 / 错 / 加载态
+const emptyFresh = renderWith({ 0: { ...fixture, todos: [], stats: { total: 0, open: 0, done: 0, today: 0, week: 0, overdue: 0, doneToday: 0 } } })
+const emptyFreshText = textOf(emptyFresh).join('\n')
+check(
+  '空态：72px 图标容器 + 标题 + 描述 + 单一 CTA',
+  /\.todo-wb-empty-icon \{ width: 72px; height: 72px;/.test(css) &&
+    collect(emptyFresh, (node) => node.props && node.props.className === 'todo-wb-empty-icon').length === 1 &&
+    emptyFreshText.includes('还没有待办') &&
+    emptyFreshText.includes('记一条待办') &&
+    buttonsWithText(emptyFresh).includes('添加第一条待办'),
+)
+check('空态只有一个 CTA 按钮', collect(emptyFresh, (node) => node.props && node.props.className === 'todo-wb-empty-action').length === 1)
+const filteredTree = renderWith({ 5: '不存在的关键词' })
+const filteredText = textOf(filteredTree).join('\n')
+check('筛选无结果空态 + 清除筛选 CTA', filteredText.includes('没有符合条件的待办') && filteredText.includes('换个关键词或分类试试') && buttonsWithText(filteredTree).includes('清除筛选'))
+const loadingTree = renderWith({ 0: null })
+const loadingText = textOf(loadingTree).join('\n')
+const loadingStatus = collect(loadingTree, (node) => node.props && node.props.role === 'status' && node.props['aria-busy'] === 'true')
+check(
+  '加载态：shimmer 骨架屏 + aria-busy + 加载中…',
+  loadingText.includes('加载中…') && loadingStatus.length === 1 && collect(loadingTree, (node) => node.props && node.props.className === 'todo-wb-skel todo-wb-skel-kpi').length === 4,
+  `text=${loadingText.includes('加载中…')} status=${loadingStatus.length} kpi=${collect(loadingTree, (node) => node.props && node.props.className === 'todo-wb-skel todo-wb-skel-kpi').length}`,
+)
+const errorTree = renderWith({ 0: null, 1: '无法连接面板接口，请稍后重试。' })
+const errorText = textOf(errorTree).join('\n')
+check('错误态：可读文案 + 重试 + 错误详情', errorText.includes('待办加载失败') && errorText.includes('未能读取本机待办数据') && errorText.includes('面板接口暂时不可用') && buttonsWithText(errorTree).includes('重试'))
+const staleError = renderWith({ 1: '连接失败' })
+const staleText = textOf(staleError).join('\n')
+check('刷新失败：行内 Alert + 重试，已有列表仍可读', staleText.includes('面板接口暂时不可用：连接失败') && staleText.includes('周五前把报价单发给王总') && buttonsWithText(staleError).includes('重试'))
+
+// ---- 展开新增表单 / 确认弹窗
+const expanded = renderWith({ 7: true })
+const expandedText = textOf(expanded).join('\n')
+check(
+  '「备注 / 标签」展开态：备注、标签输入 + 收起按钮',
+  Boolean(inputByPlaceholder(expanded, '备注（可选）')) && Boolean(inputByPlaceholder(expanded, '标签：客户、报价')) && buttonsWithText(expanded).includes('收起'),
+  buttonsWithText(expanded).join('|').slice(0, 200),
+)
+const del = renderWith({ 11: 'td-1' })
+const delText = textOf(del).join('\n')
+const delDialogs = collect(del, (node) => node.props && node.props.role === 'dialog')
+check(
+  '删除确认弹窗：role=dialog / aria-modal / labelledby / describedby',
+  delDialogs.length === 1 && delDialogs[0].props['aria-modal'] === 'true' && Boolean(delDialogs[0].props['aria-labelledby']) && Boolean(delDialogs[0].props['aria-describedby']),
+)
+check('删除确认弹窗：标题、待办名、取消 / 确认删除按钮', delText.includes('删除这条待办') && delText.includes('后无法恢复') && buttonsWithText(del).includes('取消') && buttonsWithText(del).includes('确认删除'))
+const clearDlg = renderWith({ 4: 'done', 12: true })
+const clearDlgText = textOf(clearDlg).join('\n')
+check('清理全部已完成确认弹窗', clearDlgText.includes('清理全部已完成？') && clearDlgText.includes('确认清理全部（1）') && buttonsWithText(clearDlg).includes('取消'))
+const plainAfter = renderWith({})
+check('默认无弹窗（确认弹窗只在打开时渲染）', collect(plainAfter, (node) => node.props && node.props.role === 'dialog').length === 0)
+
+// ---- 可访问性与页签语义
+check(
+  '页签 role=tablist / tab / tabpanel 语义完整',
+  collect(first, (node) => node.props && node.props.role === 'tablist').length === 1 &&
+    collect(first, (node) => node.props && node.props.role === 'tab').every((node) => node.props.id && node.props['aria-controls'] && node.props['aria-selected'] !== undefined && node.props.tabIndex !== undefined) &&
+    collect(first, (node) => node.props && node.props.role === 'tabpanel').length === 1,
+)
+check('KPI 数字使用 count-up 组件（todo-wb-num）', collect(first, (node) => node.type === 'span' && node.props && node.props.className === 'todo-wb-num').length >= 4)
+check('复选框为自绘 role=checkbox 按钮', collect(first, (node) => node.type === 'button' && node.props.role === 'checkbox').length >= 3)
 
 if (failures.length > 0) {
   console.error(`\n${failures.length} 项失败：${failures.join('、')}`)

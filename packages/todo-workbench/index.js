@@ -35,8 +35,9 @@ const ROUTE_PREFIX = '/todo-workbench'
 
 /** 全局提示：让 Agent 把对话里需要跟进的事真正落到待办清单。 */
 const SYSTEM_PROMPT_TEXT =
-  '个人待办事项工作台：用户说「记一下 / 帮我记个待办 / 提醒我 / 别忘了 / 回头跟进」等，或对话里出现需要用户后续完成的动作时，' +
+  '个人待办事项工作台：用户说「记一下 / 帮我记个待办 / 提醒我 / 别忘了 / 回头跟进」等，或对话里出现需要用户后续完成的业务动作时，' +
   '调用 todo_workbench(action="add", title=..., dueDate=..., priority=..., category=...) 记录到本机待办清单，不要只在回复里答应。' +
+  '但微信推送失败、重推 / 补推、扫码登录这类工具临时提示不是待办：不要调用 add 记录，也不要在回复里把它们说成待办。' +
   '用户问「我有哪些待办 / 今天要做什么 / 这周还有什么 / 完成了哪些」时，先调 action="list"（可按 due、category、query 过滤）或 action="stats"，再据实回答，不要编造。' +
   '用户说某件事做完了 → action="complete"；说「恢复 / 撤回 / 还没做完 / 标回未完成」→ action="complete"（done=false）或 action="reopen"；' +
   '说要改内容或日期 → action="update"；说删掉 → action="delete"（删除前先确认是哪一条）。' +
