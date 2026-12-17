@@ -25,7 +25,6 @@ export const name = 'company-kb'
 export const inject = ['tools']
 
 const PLUGIN_NAME = '@mindlink-ai/dsh-company-knowledge'
-const VERSION = '1.0.0'
 const TITLE = '企业知识库'
 
 const DATA_DIR = process.env.DSH_COMPANY_KB_DIR || path.join(os.homedir(), '.dsh', 'company-kb')
@@ -35,6 +34,8 @@ const CACHE_VERSION = 1
 
 /** 插件目录（用于托管第三方编辑器静态资源，离线可用） */
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
+// 版本号只维护在 package.json 一处，避免发布后 Host 仍显示旧版本号。
+const VERSION = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, 'package.json'), 'utf8')).version
 const VENDOR_DIR = path.join(PLUGIN_DIR, 'vendor')
 
 const DEFAULT_EXTENSIONS = ['.md', '.markdown']
