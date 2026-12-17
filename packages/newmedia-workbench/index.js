@@ -14,6 +14,8 @@
  * 平台 Cookie / API Key / 代理存在 settings.json（0600），只用于采集粉丝量，面板只回显掩码。
  */
 import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { capabilityOf, describeCapabilities, formatCount, parseCount, syncTargets } from './lib/followers.js'
 import {
@@ -47,7 +49,10 @@ import {
 export const name = 'newmedia-workbench'
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.6.0'
+// 版本号只维护在 package.json 一处，避免发布后面板仍显示旧版本号。
+const PLUGIN_VERSION = JSON.parse(
+  fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'package.json'), 'utf8'),
+).version
 const ROUTE_PREFIX = '/newmedia-workbench'
 const DATA_FILE = ACCOUNTS_FILE
 const MAX_SYNC_ACCOUNTS = 20
