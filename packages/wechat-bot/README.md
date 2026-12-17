@@ -2,6 +2,8 @@
 
 个人微信 bot 的 DSH 插件：把「微信官方 iLink（ClawBot）通道」封装成
 
+> 界面视觉按《思链科技 MindLink v2.0 设计系统》重做：`#3662EC` 单品牌色、三层浅色背景、内联 SVG 图标、200ms 动效、12px 最小字号；回答预设为自绘下拉，清空记录使用 MindLink 确认弹窗（默认浅色主题）。
+
 - **左侧边栏入口「微信bot」**：点开主面板即可看到连接状态、**推送失败记录**（哪个智能体、发送内容、发送时间）、账号信息、扫码登录入口、最近推送与最近消息；
 - **Agent 工具**：`wechat_status` / `wechat_login` / `wechat_send` / `wechat_recent`，供定时任务调用把日报推送到你的微信；
 - **同源调试接口**：`/wechat-bot/state`、`/wechat-bot/login`、`/wechat-bot/send`、`/wechat-bot/failures`（与 GUI 同端口，无独立端口暴露）。
@@ -100,7 +102,7 @@ npm view @mindlink-ai/dsh-wechat-bot version
 ## 作者信息
 
 - 作者：思链科技（MindLink）
-- 插件：`@mindlink-ai/dsh-wechat-bot` v2.0.0
+- 插件：`@mindlink-ai/dsh-wechat-bot` v2.1.0
 - 通道：微信官方 iLink（ClawBot）；本地优先，聊天数据只留在本机
 - 许可：MIT
 

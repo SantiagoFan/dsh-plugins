@@ -28,6 +28,8 @@ export const name = 'wechat-bot'
 export const inject = ['tools', 'webServer']
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+// 版本号只维护在 package.json 一处，避免发布后面板仍显示旧版本号。
+const PLUGIN_VERSION = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version
 const DATA_DIR = process.env.DSH_WECHAT_BOT_DIR || path.join(os.homedir(), '.dsh', 'wechat-bot')
 const TEXT_LIMIT = 1900
 const RECENT_MAX = 100
@@ -854,6 +856,7 @@ export function apply(ctx) {
   function buildState() {
     return {
       ok: true,
+      plugin: { name: '@mindlink-ai/dsh-wechat-bot', version: PLUGIN_VERSION },
       connection: { state: rt.conn.state, error: rt.conn.error, since: rt.conn.since },
       account: { ...rt.account, userIdConfigured: settings.targetUserId === rt.account.userId },
       qr: { url: rt.qr.url, ts: rt.qr.ts, active: rt.qr.active, hasQr: Boolean(rt.qr.dataUrl), dataUrl: rt.qr.dataUrl },
@@ -1000,8 +1003,8 @@ export function apply(ctx) {
   // ------------------------------------------------- Host service（供其他插件调用）
   // 其他插件声明 inject: ['wechatBot'] 后即可 ctx.get('wechatBot') 使用：
   //   api.status() / api.send(text) / api.sendFile(mdPath) / api.sendDigest(mdPath) / api.login(action) / api.recent(limit)
-  const api = {
-    version: '1.3.0',
+const api = {
+  version: PLUGIN_VERSION,
     status: () => buildState(),
     send: (text, options = {}) =>
       pushText(String(text ?? ''), { source: options.source || 'service', agent: options.agent || null }),

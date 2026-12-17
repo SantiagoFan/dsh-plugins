@@ -1,6 +1,6 @@
 {
   "name": "@mindlink-ai/dsh-wechat-bot",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -50,7 +50,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node test/relay.test.mjs && node test/plugin.integration.test.mjs && node test/failures.test.mjs"
+    "test": "node test/relay.test.mjs && node test/plugin.integration.test.mjs && node test/failures.test.mjs && node test/client-render.mjs"
   },
   "dsh": {
     "bundle": {
