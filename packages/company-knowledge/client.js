@@ -367,7 +367,7 @@ window.__ModuleLoader__.load({
 .cw-info-value strong { font-weight: 600; color: var(--du-text-1); }
 
 /* ---------- Browser (tree + editor) ---------- */
-.cw-browser { display: flex; align-items: stretch; gap: 16px; flex: 1 1 auto; min-height: 480px; min-width: 0; animation: cw-fade var(--du-dur-normal) var(--du-ease-out) both; animation-delay: 80ms; }
+.cw-browser { display: flex; align-items: stretch; gap: 16px; flex: 1 1 auto; min-height: 480px; height: clamp(480px, calc(100vh - 330px), 900px); min-width: 0; animation: cw-fade var(--du-dur-normal) var(--du-ease-out) both; animation-delay: 80ms; }
 .cw-root--embedded .cw-browser { height: 520px; flex: none; min-height: 0; animation-delay: 60ms; }
 
 /* ---------- Tree ---------- */
@@ -517,7 +517,7 @@ div.cw-tree-row.is-dir:hover > .cw-tree-icon { color: var(--du-brand); }
   .cw-hero { flex-direction: column; gap: 12px; }
   .cw-hero-side { align-items: flex-start; }
   .cw-hero-pills, .cw-generated, .cw-hero-actions { justify-content: flex-start; }
-  .cw-browser { flex-direction: column; flex: none; min-height: 0; }
+  .cw-browser { flex-direction: column; flex: none; min-height: 0; height: auto; }
   .cw-root--embedded .cw-browser { height: auto; }
   .cw-tree { flex: none; width: 100%; max-height: 320px; }
   .cw-editor { min-height: 480px; height: 480px; }
